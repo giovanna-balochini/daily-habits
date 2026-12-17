@@ -1,25 +1,26 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import type { IconName } from '../utils/constants';
 import { colors, fontSize, fontWeight, radius, spacing } from '../utils/theme';
 
-interface StatTileProps {
-  icon: keyof typeof Ionicons.glyphMap;
+interface StatCardProps {
+  icon: IconName;
   label: string;
   value: string;
   accentColor?: string;
 }
 
-export default function StatTile({
+export default function StatCard({
   icon,
   label,
   value,
   accentColor = colors.primary,
-}: StatTileProps) {
+}: StatCardProps) {
   return (
-    <View style={styles.tile}>
+    <View style={styles.card}>
       <View style={[styles.iconBadge, { backgroundColor: `${accentColor}14` }]}>
-        <Ionicons name={icon} size={15} color={accentColor} />
+        <Ionicons name={icon} size={16} color={accentColor} />
       </View>
 
       <Text style={styles.value} numberOfLines={1}>
@@ -33,28 +34,28 @@ export default function StatTile({
 }
 
 const styles = StyleSheet.create({
-  tile: {
+  card: {
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     padding: spacing.lg,
-    gap: 6,
+    gap: spacing.xs,
   },
   iconBadge: {
-    width: 28,
-    height: 28,
+    width: 32,
+    height: 32,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
+    marginBottom: spacing.sm,
   },
   value: {
     fontSize: fontSize.heading,
     fontWeight: fontWeight.bold,
     color: colors.textPrimary,
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
   },
   label: {
     fontSize: fontSize.caption,

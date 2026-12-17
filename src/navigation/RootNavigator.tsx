@@ -1,11 +1,13 @@
 import React from 'react';
-import { Text, TouchableOpacity } from 'react-native';
+import { Text } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import MainTabs from './MainTabs';
 import NewHabitScreen from '../screens/NewHabitScreen';
 import HabitDetailScreen from '../screens/HabitDetailScreen';
+import ScalePressable from '../components/ScalePressable';
 import { RootStackParamList } from '../types/navigation';
-import { colors, fontSize, fontWeight } from '../utils/theme';
+import { colors, fontSize, fontWeight, spacing } from '../utils/theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -37,25 +39,20 @@ export default function RootNavigator() {
       <Stack.Screen
         name="NewHabit"
         component={NewHabitScreen}
-        options={({ navigation }) => ({
-          title: 'Novo hábito',
+        options={({ route, navigation }) => ({
+          title: route.params?.habitId ? 'Editar hábito' : 'Novo hábito',
           presentation: 'modal',
           headerLeft: () => (
-            <TouchableOpacity
+            <ScalePressable
+              scaleTo={0.94}
               onPress={() => navigation.goBack()}
-              activeOpacity={0.7}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
             >
-              <Text
-                style={{
-                  color: colors.textSecondary,
-                  fontSize: fontSize.bodyLg,
-                  fontWeight: fontWeight.medium,
-                }}
-              >
+              <Text style={{ color: colors.textSecondary, fontSize: fontSize.bodyLg }}>
                 Cancelar
               </Text>
-            </TouchableOpacity>
+            </ScalePressable>
           ),
         })}
       />
@@ -63,7 +60,23 @@ export default function RootNavigator() {
       <Stack.Screen
         name="HabitDetail"
         component={HabitDetailScreen}
-        options={{ title: 'Detalhes' }}
+        options={({ route, navigation }) => ({
+          title: 'Detalhes',
+          headerRight: () => (
+            <ScalePressable
+              scaleTo={0.9}
+              onPress={() =>
+                navigation.navigate('NewHabit', { habitId: route.params.habitId })
+              }
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Editar hábito"
+              style={{ marginRight: spacing.sm }}
+            >
+              <Ionicons name="pencil" size={19} color={colors.primary} />
+            </ScalePressable>
+          ),
+        })}
       />
     </Stack.Navigator>
   );

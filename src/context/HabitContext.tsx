@@ -1,11 +1,14 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useReducer,
+  useState,
   ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { habitReducer, INITIAL_STATE, HabitState } from './HabitReducer';
 import type {
@@ -90,7 +93,45 @@ export function HabitProvider({ children }: HabitProviderProps) {
     saveToStorage();
   }, [state.habits, state.completions, isLoading]);
 
-  const todayKey = getTodayKey();
+  const [todayKey, setTodayKey] = useState<string>(() => getTodayKey());
+
+  // Revalida a chave do dia atual. Só muda o estado quando vira o dia.
+  const refreshTodayKey = useCallback(() => {
+    setTodayKey((current) => {
+      const next = getTodayKey();
+      return next === current ? current : next;
+    });
+  }, []);
+
+  // Ao voltar para o primeiro plano, revalida o dia (cobre o app aberto em segundo plano).
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (status) => {
+      if (status === 'active') {
+        refreshTodayKey();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [refreshTodayKey]);
+
+  // Agenda um "tick" logo após a próxima meia-noite para virar o dia com o app aberto.
+  useEffect(() => {
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      5
+    );
+    const timer = setTimeout(
+      refreshTodayKey,
+      nextMidnight.getTime() - now.getTime()
+    );
+
+    return () => clearTimeout(timer);
+  }, [todayKey, refreshTodayKey]);
 
   const todayHabits = useMemo(
     () => getHabitsForDate(state.habits, state.completions, todayKey),

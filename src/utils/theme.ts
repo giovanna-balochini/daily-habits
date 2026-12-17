@@ -4,13 +4,13 @@ const palette = {
   indigo600: '#4F46E5',
   indigo700: '#4338CA',
 
-  slate50: '#F8FAFC',
-  slate100: '#F1F5F9',
-  slate200: '#E2E8F0',
-  slate300: '#CBD5E1',
-  slate400: '#94A3B8',
-  slate600: '#475569',
-  slate900: '#0F172A',
+  gray50: '#F9FAFB',
+  gray100: '#F2F4F7',
+  gray200: '#E4E7EC',
+  gray300: '#D0D5DD',
+  gray400: '#98A2B3',
+  gray600: '#475467',
+  gray900: '#101828',
 
   white: '#FFFFFF',
 
@@ -30,17 +30,18 @@ export const colors = {
   primarySoft: palette.indigo50,
   primaryBorder: palette.indigo100,
 
-  background: palette.slate50,
+  background: palette.gray50,
   surface: palette.white,
-  surfaceMuted: palette.slate100,
+  surfaceMuted: palette.gray100,
+  surfaceSunken: palette.gray50,
 
-  textPrimary: palette.slate900,
-  textSecondary: palette.slate600,
-  textMuted: palette.slate400,
+  textPrimary: palette.gray900,
+  textSecondary: palette.gray600,
+  textMuted: palette.gray400,
   textInverse: palette.white,
 
-  border: palette.slate200,
-  borderStrong: palette.slate300,
+  border: palette.gray200,
+  borderStrong: palette.gray300,
 
   success: palette.emerald600,
   successSoft: palette.emerald50,
@@ -60,24 +61,25 @@ export const spacing = {
   xl: 20,
   xxl: 24,
   xxxl: 32,
+  huge: 40,
 } as const;
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  sm: 10,
+  md: 14,
+  lg: 20,
+  xl: 28,
   pill: 999,
 } as const;
 
 export const fontSize = {
   caption: 12,
   body: 14,
-  bodyLg: 15,
-  title: 17,
-  heading: 20,
-  display: 26,
-  hero: 34,
+  bodyLg: 16,
+  title: 18,
+  heading: 22,
+  display: 28,
+  hero: 36,
 } as const;
 
 export const fontWeight = {
@@ -87,26 +89,32 @@ export const fontWeight = {
   bold: '700',
 } as const;
 
+export const motion = {
+  fast: 140,
+  base: 220,
+  slow: 360,
+} as const;
+
 export const shadows = {
   subtle: {
-    shadowColor: palette.slate900,
+    shadowColor: palette.gray900,
     shadowOpacity: 0.04,
-    shadowRadius: 6,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 1,
   },
   card: {
-    shadowColor: palette.slate900,
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: palette.gray900,
+    shadowOpacity: 0.05,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 3,
   },
   raised: {
-    shadowColor: palette.slate900,
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
+    shadowColor: palette.gray900,
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
     elevation: 6,
   },
 };

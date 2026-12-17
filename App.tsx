@@ -42,7 +42,7 @@ function AppContent() {
 
     Animated.timing(splashOpacity, {
       toValue: 0,
-      duration: 400, 
+      duration: 400,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start(({ finished }) => {

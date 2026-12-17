@@ -1,10 +1,11 @@
-export type FrequencyType = 'daily' | 'weekly' | 'specific_days';
+export type FrequencyType = 'daily' | 'weekly' | 'specific_days' | 'monthly';
 
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface HabitFrequency {
     type: FrequencyType;
     specificDays?: Weekday[];
+    daysOfMonth?: number[];
 }
 
 export interface Habit {

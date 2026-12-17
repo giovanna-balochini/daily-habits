@@ -1,33 +1,103 @@
 import React from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import type { RootStackParamList } from '../types/navigation';
+import type { HabitWithStats } from '../types/habit';
 import { useHabits } from '../context/HabitContext';
-import HabitCard from '../components/HabitCard';
-import StatTile from '../components/StatTile';
+import EmptyState from '../components/EmptyState';
+import FadeIn from '../components/FadeIn';
+import HabitIcon from '../components/HabitIcon';
+import ScalePressable from '../components/ScalePressable';
+import StatCard from '../components/StatCard';
+import WeeklyChart from '../components/WeeklyChart';
+import { calculateCompletionRate, countCompletionsPerDay } from '../utils/habitStats';
 import { colors, fontSize, fontWeight, radius, spacing } from '../utils/theme';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
+const WEEK_DAYS = 7;
+const RATE_WINDOW_DAYS = 30;
+
+interface RankingRowProps {
+  habit: HabitWithStats;
+  rank: number;
+  maxStreak: number;
+  onPress: (habitId: string) => void;
+}
+
+function RankingRow({ habit, rank, maxStreak, onPress }: RankingRowProps) {
+  const ratio = maxStreak > 0 ? habit.currentStreak / maxStreak : 0;
+
+  return (
+    <ScalePressable
+      style={styles.rankRow}
+      scaleTo={0.98}
+      onPress={() => onPress(habit.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`${rank}º lugar, ${habit.name}, ${habit.currentStreak} dias`}
+    >
+      <Text style={styles.rankNumber}>{rank}</Text>
+
+      <HabitIcon
+        icon={habit.icon}
+        color={habit.color}
+        size={40}
+        muted={habit.isCompletedToday}
+      />
+
+      <View style={styles.rankContent}>
+        <Text style={styles.rankName} numberOfLines={1}>
+          {habit.name}
+        </Text>
+
+        <View style={styles.rankTrack}>
+          <View
+            style={[
+              styles.rankFill,
+              {
+                width: `${Math.round(ratio * 100)}%`,
+                backgroundColor: habit.color,
+              },
+            ]}
+          />
+        </View>
+      </View>
+
+      <View style={styles.rankStreak}>
+        <Ionicons name="flame" size={13} color={colors.streak} />
+        <Text style={styles.rankStreakText}>{habit.currentStreak}</Text>
+      </View>
+    </ScalePressable>
+  );
+}
+
 export default function StatsScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const {
-    habits,
-    completions,
-    todayHabits,
-    allHabitsWithStats,
-    toggleCompletion,
-  } = useHabits();
+  const { habits, completions, todayHabits, allHabitsWithStats } = useHabits();
 
-  const completedToday = todayHabits.filter((h) => h.isCompletedToday).length;
+  const completedToday = todayHabits.filter(
+    (habit) => habit.isCompletedToday
+  ).length;
 
   const bestStreak = allHabitsWithStats.reduce(
     (max, habit) => Math.max(max, habit.currentStreak),
     0
   );
+
+  const weeklyData = countCompletionsPerDay(completions, WEEK_DAYS);
+  const weeklyTotal = weeklyData.reduce((sum, day) => sum + day.count, 0);
+
+  const averageRate =
+    allHabitsWithStats.length > 0
+      ? allHabitsWithStats.reduce(
+          (sum, habit) =>
+            sum + calculateCompletionRate(habit, completions, RATE_WINDOW_DAYS),
+          0
+        ) / allHabitsWithStats.length
+      : 0;
 
   const rankedHabits = [...allHabitsWithStats].sort(
     (a, b) =>
@@ -42,10 +112,11 @@ export default function StatsScreen() {
       <FlatList
         data={rankedHabits}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <HabitCard
+        renderItem={({ item, index }) => (
+          <RankingRow
             habit={item}
-            onToggle={toggleCompletion}
+            rank={index + 1}
+            maxStreak={bestStreak}
             onPress={(habitId) =>
               navigation.navigate('HabitDetail', { habitId })
             }
@@ -53,15 +124,15 @@ export default function StatsScreen() {
         )}
         ListHeaderComponent={
           <View>
-            <View style={styles.statsGrid}>
+            <FadeIn style={styles.statsGrid}>
               <View style={styles.statsRow}>
-                <StatTile
+                <StatCard
                   icon="layers"
                   accentColor={colors.primary}
                   value={String(habits.length)}
                   label="Hábitos ativos"
                 />
-                <StatTile
+                <StatCard
                   icon="today"
                   accentColor={colors.success}
                   value={`${completedToday}/${todayHabits.length}`}
@@ -70,45 +141,82 @@ export default function StatsScreen() {
               </View>
 
               <View style={styles.statsRow}>
-                <StatTile
+                <StatCard
                   icon="flame"
                   accentColor={colors.streak}
                   value={String(bestStreak)}
                   label="Melhor sequência"
                 />
-                <StatTile
+                <StatCard
                   icon="checkmark-circle"
                   accentColor={colors.textSecondary}
                   value={String(completions.length)}
                   label="Conclusões totais"
                 />
               </View>
-            </View>
+            </FadeIn>
 
             {hasHabits && (
-              <Text style={styles.sectionTitle}>Por sequência</Text>
+              <>
+                <FadeIn delay={80} style={styles.section}>
+                  <Text style={styles.sectionTitle}>Últimos 7 dias</Text>
+
+                  <View style={styles.chartCard}>
+                    <Text style={styles.chartHighlight}>
+                      {weeklyTotal}
+                      <Text style={styles.chartHighlightUnit}>
+                        {weeklyTotal === 1 ? ' conclusão' : ' conclusões'}
+                      </Text>
+                    </Text>
+                    <Text style={styles.chartCaption}>
+                      na última semana
+                    </Text>
+
+                    <View style={styles.chartWrapper}>
+                      <WeeklyChart data={weeklyData} />
+                    </View>
+                  </View>
+                </FadeIn>
+
+                <FadeIn delay={140} style={styles.section}>
+                  <Text style={styles.sectionTitle}>
+                    Taxa de conclusão em 30 dias
+                  </Text>
+
+                  <View style={styles.rateCard}>
+                    <Text style={styles.rateValue}>
+                      {Math.round(averageRate * 100)}%
+                    </Text>
+                    <View style={styles.rateTrack}>
+                      <View
+                        style={[
+                          styles.rateFill,
+                          { width: `${Math.round(averageRate * 100)}%` },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.rateCaption}>
+                      média dos seus hábitos no período
+                    </Text>
+                  </View>
+                </FadeIn>
+
+                <Text style={styles.sectionTitle}>Por sequência</Text>
+              </>
             )}
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <Ionicons
-                name="stats-chart-outline"
-                size={26}
-                color={colors.primary}
-              />
-            </View>
-            <Text style={styles.emptyTitle}>Sem dados ainda</Text>
-            <Text style={styles.emptyText}>
-              Quando você começar a concluir hábitos, suas estatísticas
-              aparecerão aqui.
-            </Text>
-          </View>
+          <EmptyState
+            icon="stats-chart-outline"
+            title="Sem dados ainda"
+            description="Quando você começar a concluir hábitos, suas estatísticas aparecerão aqui."
+            actionLabel="Criar hábito"
+            onAction={() => navigation.navigate('NewHabit')}
+          />
         }
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={styles.listContent}
-        ListFooterComponent={<View style={{ height: spacing.xxl }} />}
+        ListFooterComponent={<View style={{ height: spacing.xxxl }} />}
         showsVerticalScrollIndicator={false}
       />
     </SafeAreaView>
@@ -122,7 +230,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.sm,
   },
   statsGrid: {
     gap: spacing.md,
@@ -132,6 +240,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.md,
   },
+  section: {
+    marginBottom: spacing.xxl,
+  },
   sectionTitle: {
     fontSize: fontSize.caption,
     fontWeight: fontWeight.semibold,
@@ -140,34 +251,108 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     marginBottom: spacing.md,
   },
-  separator: {
-    height: spacing.md,
+  chartCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: spacing.lg,
   },
-  emptyState: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.xxl,
-    paddingVertical: spacing.xxxl,
+  chartHighlight: {
+    fontSize: fontSize.display,
+    fontWeight: fontWeight.bold,
+    color: colors.textPrimary,
+    letterSpacing: -0.8,
   },
-  emptyIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
+  chartHighlightUnit: {
+    fontSize: fontSize.body,
+    fontWeight: fontWeight.medium,
+    color: colors.textSecondary,
+    letterSpacing: 0,
+  },
+  chartCaption: {
+    fontSize: fontSize.caption,
+    color: colors.textMuted,
     marginBottom: spacing.lg,
   },
-  emptyTitle: {
-    fontSize: fontSize.title,
-    fontWeight: fontWeight.semibold,
+  chartWrapper: {
+    marginTop: spacing.sm,
+  },
+  rateCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
+  rateValue: {
+    fontSize: fontSize.display,
+    fontWeight: fontWeight.bold,
     color: colors.textPrimary,
-    textAlign: 'center',
+    letterSpacing: -0.8,
+    marginBottom: spacing.md,
+  },
+  rateTrack: {
+    height: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+    overflow: 'hidden',
+  },
+  rateFill: {
+    height: '100%',
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  rateCaption: {
+    fontSize: fontSize.caption,
+    color: colors.textMuted,
+    marginTop: spacing.sm,
+  },
+  rankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: spacing.md,
     marginBottom: spacing.sm,
   },
-  emptyText: {
+  rankNumber: {
+    width: 18,
     fontSize: fontSize.body,
-    color: colors.textSecondary,
+    fontWeight: fontWeight.bold,
+    color: colors.textMuted,
     textAlign: 'center',
-    lineHeight: 21,
+  },
+  rankContent: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  rankName: {
+    fontSize: fontSize.body,
+    fontWeight: fontWeight.semibold,
+    color: colors.textPrimary,
+  },
+  rankTrack: {
+    height: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+    overflow: 'hidden',
+  },
+  rankFill: {
+    height: '100%',
+    borderRadius: radius.pill,
+  },
+  rankStreak: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  rankStreakText: {
+    fontSize: fontSize.body,
+    fontWeight: fontWeight.semibold,
+    color: colors.textPrimary,
   },
 });

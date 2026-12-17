@@ -1,18 +1,29 @@
 import React from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { RouteProp, useRoute } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import type { RootStackParamList } from '../types/navigation';
-import type { HabitFrequency } from '../types/habit';
 import { useHabits } from '../context/HabitContext';
-import StatTile from '../components/StatTile';
-import { WEEKDAY_LABELS } from '../utils/constants';
+import EmptyState from '../components/EmptyState';
+import FadeIn from '../components/FadeIn';
+import HabitIcon from '../components/HabitIcon';
+import MonthCalendar from '../components/MonthCalendar';
+import ScalePressable from '../components/ScalePressable';
+import StatCard from '../components/StatCard';
+import WeekStrip from '../components/WeekStrip';
+import { formatShortDate, getCurrentWeekKeys } from '../utils/dateUtils';
+import {
+  calculateCompletionRate,
+  describeFrequency,
+  getCompletionFlagsForKeys,
+} from '../utils/habitStats';
 import {
   colors,
   fontSize,
@@ -22,57 +33,58 @@ import {
 } from '../utils/theme';
 
 type HabitDetailRoute = RouteProp<RootStackParamList, 'HabitDetail'>;
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
-function describeFrequency(frequency: HabitFrequency): string {
-  if (frequency.type === 'daily') {
-    return 'Diariamente';
-  }
-
-  if (frequency.type === 'weekly') {
-    return 'Toda segunda-feira';
-  }
-
-  const days = frequency.specificDays ?? [];
-
-  if (days.length === 0 || days.length === 7) {
-    return 'Todos os dias';
-  }
-
-  return days.map((day) => WEEKDAY_LABELS[day]).join(' · ');
-}
-
-function formatCreatedAt(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString('pt-BR');
-}
+const RATE_WINDOW_DAYS = 30;
 
 export default function HabitDetailScreen() {
   const route = useRoute<HabitDetailRoute>();
+  const navigation = useNavigation<NavigationProp>();
   const { habitId } = route.params;
-  const { getHabitById, toggleCompletion } = useHabits();
+  const { completions, deleteHabit, getHabitById, toggleCompletion } =
+    useHabits();
 
   const habit = getHabitById(habitId);
 
   if (!habit) {
     return (
-      <View style={[styles.container, styles.centerContent]}>
-        <View style={styles.emptyIcon}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={26}
-            color={colors.textMuted}
-          />
-        </View>
-        <Text style={styles.emptyTitle}>Hábito não encontrado</Text>
-        <Text style={styles.emptyText}>
-          Este hábito pode ter sido removido. Volte para a lista e tente
-          novamente.
-        </Text>
+      <View style={[styles.container, styles.centered]}>
+        <EmptyState
+          icon="alert-circle-outline"
+          title="Hábito não encontrado"
+          description="Este hábito pode ter sido removido. Volte para a lista e tente novamente."
+        />
       </View>
     );
   }
 
+  const completionRate = calculateCompletionRate(
+    habit,
+    completions,
+    RATE_WINDOW_DAYS
+  );
+  const dateKeys = getCurrentWeekKeys();
+  const flags = getCompletionFlagsForKeys(completions, habit.id, dateKeys);
   const streakLabel =
     habit.currentStreak === 1 ? 'dia seguido' : 'dias seguidos';
+
+  function handleDelete() {
+    Alert.alert(
+      'Excluir hábito',
+      `"${habit!.name}" e todo o histórico dele serão removidos definitivamente.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: () => {
+            deleteHabit(habit!.id);
+            navigation.goBack();
+          },
+        },
+      ]
+    );
+  }
 
   return (
     <ScrollView
@@ -80,18 +92,8 @@ export default function HabitDetailScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.hero}>
-        <View
-          style={[
-            styles.heroIcon,
-            {
-              backgroundColor: `${habit.color}14`,
-              borderColor: `${habit.color}33`,
-            },
-          ]}
-        >
-          <Text style={styles.heroEmoji}>{habit.icon}</Text>
-        </View>
+      <FadeIn style={styles.hero}>
+        <HabitIcon icon={habit.icon} color={habit.color} size={72} />
 
         <Text style={styles.heroName}>{habit.name}</Text>
 
@@ -105,73 +107,115 @@ export default function HabitDetailScreen() {
             {describeFrequency(habit.frequency)}
           </Text>
         </View>
-      </View>
+      </FadeIn>
 
-      <View style={styles.statsRow}>
-        <StatTile
-          icon="flame"
-          accentColor={colors.streak}
-          value={String(habit.currentStreak)}
-          label={streakLabel}
-        />
-        <StatTile
-          icon="checkmark-circle"
-          accentColor={colors.success}
-          value={String(habit.totalCompletions)}
-          label="Conclusões"
-        />
-        <StatTile
-          icon="today"
-          accentColor={colors.primary}
-          value={habit.isCompletedToday ? 'Sim' : 'Não'}
-          label="Concluído hoje"
-        />
-      </View>
-
-      <TouchableOpacity
-        style={[
-          styles.actionButton,
-          {
-            backgroundColor: habit.isCompletedToday
-              ? colors.success
-              : colors.primary,
-          },
-        ]}
-        onPress={() => toggleCompletion(habit.id)}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-      >
-        <Ionicons
-          name={habit.isCompletedToday ? 'checkmark-circle' : 'ellipse-outline'}
-          size={20}
-          color={colors.textInverse}
-        />
-        <Text style={styles.actionButtonText}>
-          {habit.isCompletedToday
-            ? 'Concluído hoje'
-            : 'Marcar como feito hoje'}
-        </Text>
-      </TouchableOpacity>
-
-      <View style={styles.infoSection}>
-        <Text style={styles.infoTitle}>Informações</Text>
-
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Frequência</Text>
-          <Text style={styles.infoValue}>
-            {describeFrequency(habit.frequency)}
-          </Text>
+      <FadeIn delay={60} style={styles.statsColumn}>
+        <View style={styles.statsRow}>
+          <StatCard
+            icon="flame"
+            accentColor={colors.streak}
+            value={String(habit.currentStreak)}
+            label={streakLabel}
+          />
+          <StatCard
+            icon="checkmark-circle"
+            accentColor={colors.success}
+            value={String(habit.totalCompletions)}
+            label="Conclusões"
+          />
         </View>
 
-        <View style={styles.infoDivider} />
-
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Criado em</Text>
-          <Text style={styles.infoValue}>
-            {formatCreatedAt(habit.createdAt)}
-          </Text>
+        <View style={styles.statsRow}>
+          <StatCard
+            icon="trending-up"
+            accentColor={colors.primary}
+            value={`${Math.round(completionRate * 100)}%`}
+            label="Taxa em 30 dias"
+          />
+          <StatCard
+            icon="today"
+            accentColor={colors.textSecondary}
+            value={habit.isCompletedToday ? 'Sim' : 'Não'}
+            label="Concluído hoje"
+          />
         </View>
-      </View>
+      </FadeIn>
+
+      <FadeIn delay={120}>
+        <ScalePressable
+          style={[
+            styles.actionButton,
+            {
+              backgroundColor: habit.isCompletedToday
+                ? colors.success
+                : colors.primary,
+            },
+          ]}
+          onPress={() => toggleCompletion(habit.id)}
+          accessibilityRole="button"
+        >
+          <Ionicons
+            name={
+              habit.isCompletedToday ? 'checkmark-circle' : 'ellipse-outline'
+            }
+            size={20}
+            color={colors.textInverse}
+          />
+          <Text style={styles.actionButtonText}>
+            {habit.isCompletedToday
+              ? 'Concluído hoje'
+              : 'Marcar como feito hoje'}
+          </Text>
+        </ScalePressable>
+      </FadeIn>
+
+      <FadeIn delay={180} style={styles.section}>
+        <Text style={styles.sectionTitle}>Esta semana</Text>
+        <View style={styles.stripCard}>
+          <WeekStrip dateKeys={dateKeys} flags={flags} color={habit.color} />
+        </View>
+      </FadeIn>
+
+      <FadeIn delay={220} style={styles.section}>
+        <Text style={styles.sectionTitle}>Histórico</Text>
+        <MonthCalendar
+          completions={completions}
+          habitId={habit.id}
+          color={habit.color}
+        />
+      </FadeIn>
+
+      <FadeIn delay={260} style={styles.section}>
+        <Text style={styles.sectionTitle}>Informações</Text>
+        <View style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Frequência</Text>
+            <Text style={styles.infoValue}>
+              {describeFrequency(habit.frequency)}
+            </Text>
+          </View>
+
+          <View style={styles.infoDivider} />
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Criado em</Text>
+            <Text style={styles.infoValue}>
+              {formatShortDate(habit.createdAt)}
+            </Text>
+          </View>
+        </View>
+      </FadeIn>
+
+      <FadeIn delay={300} style={styles.section}>
+        <ScalePressable
+          style={styles.deleteButton}
+          onPress={handleDelete}
+          accessibilityRole="button"
+        >
+          <Ionicons name="trash-outline" size={17} color={colors.danger} />
+          <Text style={styles.deleteText}>Excluir hábito</Text>
+        </ScalePressable>
+      </FadeIn>
     </ScrollView>
   );
 }
@@ -181,43 +225,26 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  centerContent: {
+  centered: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xxl,
   },
   content: {
     padding: spacing.xl,
-    paddingBottom: spacing.xxxl,
+    paddingBottom: spacing.huge,
   },
   hero: {
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingVertical: spacing.xxl,
-    paddingHorizontal: spacing.xl,
-    marginBottom: spacing.lg,
-  },
-  heroIcon: {
-    width: 76,
-    height: 76,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  heroEmoji: {
-    fontSize: 32,
+    marginBottom: spacing.xxl,
   },
   heroName: {
-    fontSize: fontSize.heading,
+    fontSize: fontSize.display,
     fontWeight: fontWeight.bold,
     color: colors.textPrimary,
     textAlign: 'center',
-    letterSpacing: -0.3,
+    letterSpacing: -0.8,
+    marginTop: spacing.lg,
     marginBottom: spacing.md,
   },
   frequencyChip: {
@@ -226,7 +253,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     backgroundColor: colors.surfaceMuted,
     paddingHorizontal: spacing.md,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: radius.pill,
   },
   frequencyText: {
@@ -234,17 +261,20 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.medium,
     color: colors.textSecondary,
   },
+  statsColumn: {
+    gap: spacing.md,
+    marginBottom: spacing.xxl,
+  },
   statsRow: {
     flexDirection: 'row',
     gap: spacing.md,
-    marginBottom: spacing.lg,
   },
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    height: 52,
+    height: 54,
     borderRadius: radius.md,
     marginBottom: spacing.xxl,
   },
@@ -253,27 +283,37 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.semibold,
     color: colors.textInverse,
   },
-  infoSection: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
+  section: {
+    marginBottom: spacing.xxl,
   },
-  infoTitle: {
+  sectionTitle: {
     fontSize: fontSize.caption,
     fontWeight: fontWeight.semibold,
     color: colors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
-    paddingVertical: spacing.md,
+    marginBottom: spacing.md,
+  },
+  stripCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
+  },
+  infoCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.lg,
   },
   infoLabel: {
     fontSize: fontSize.body,
@@ -291,26 +331,20 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
   },
-  emptyIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+  deleteButton: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.lg,
+    gap: spacing.sm,
+    height: 50,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  emptyTitle: {
-    fontSize: fontSize.title,
-    fontWeight: fontWeight.semibold,
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  emptyText: {
+  deleteText: {
     fontSize: fontSize.body,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 21,
+    fontWeight: fontWeight.semibold,
+    color: colors.danger,
   },
 });

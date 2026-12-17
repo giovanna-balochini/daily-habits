@@ -1,76 +1,131 @@
-import React from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import {
+  Animated,
+  Easing,
+  FlatList,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
 import { useHabits } from '../context/HabitContext';
+import EmptyState from '../components/EmptyState';
+import FadeIn from '../components/FadeIn';
 import HabitCard from '../components/HabitCard';
-import { colors, fontSize, fontWeight, radius, spacing } from '../utils/theme';
+import { formatLongDate } from '../utils/dateUtils';
+import {
+  colors,
+  fontSize,
+  fontWeight,
+  motion,
+  radius,
+  spacing,
+} from '../utils/theme';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { todayHabits, toggleCompletion } = useHabits();
+  const { todayHabits, allHabitsWithStats, toggleCompletion } = useHabits();
 
-  const completedCount = todayHabits.filter((h) => h.isCompletedToday).length;
-  const hasHabits = todayHabits.length > 0;
+  const hasAnyHabits = allHabitsWithStats.length > 0;
+  const total = todayHabits.length;
+  const completed = todayHabits.filter((habit) => habit.isCompletedToday).length;
+  const hasHabits = total > 0;
+  const ratio = hasHabits ? completed / total : 0;
+  const percentage = Math.round(ratio * 100);
+  const isAllDone = hasHabits && completed === total;
+
+  const barProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(barProgress, {
+      toValue: ratio,
+      duration: motion.slow,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [barProgress, ratio]);
+
+  const rawToday = formatLongDate();
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <FlatList
         data={todayHabits}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <HabitCard
-            habit={item}
-            onToggle={toggleCompletion}
-            onPress={(habitId) =>
-              navigation.navigate('HabitDetail', { habitId })
-            }
-          />
+        renderItem={({ item, index }) => (
+          <FadeIn delay={Math.min(index, 6) * 45} style={styles.cardWrapper}>
+            <HabitCard
+              habit={item}
+              onToggle={toggleCompletion}
+              onPress={(habitId) =>
+                navigation.navigate('HabitDetail', { habitId })
+              }
+            />
+          </FadeIn>
         )}
         ListHeaderComponent={
           hasHabits ? (
-            <View style={styles.summary}>
-              <Text style={styles.summaryText}>
-                {completedCount} de {todayHabits.length} concluídos hoje
+            <FadeIn style={styles.summaryCard}>
+              <Text style={styles.dateLabel}>
+                {rawToday.charAt(0).toUpperCase() + rawToday.slice(1)}
               </Text>
+
+              <View style={styles.summaryValues}>
+                <Text style={styles.summaryCompleted}>{completed}</Text>
+                <Text style={styles.summaryTotal}>/{total}</Text>
+              </View>
+
+              <Text style={styles.summaryCaption}>
+                {isAllDone
+                  ? 'Rotina completa por hoje'
+                  : 'hábitos concluídos hoje'}
+              </Text>
+
               <View style={styles.progressTrack}>
-                <View
+                <Animated.View
                   style={[
                     styles.progressFill,
                     {
-                      width: `${Math.round(
-                        (completedCount / todayHabits.length) * 100
-                      )}%`,
+                      width: barProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0%', '100%'],
+                      }),
                     },
                   ]}
                 />
               </View>
-            </View>
+
+              <Text style={styles.summaryHint}>{percentage}% da rotina</Text>
+            </FadeIn>
           ) : null
         }
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <Ionicons name="leaf-outline" size={26} color={colors.primary} />
-            </View>
-            <Text style={styles.emptyTitle}>Nenhum hábito para hoje</Text>
-            <Text style={styles.emptyText}>
-              Toque em "Novo" no topo da tela para criar seu primeiro hábito e
-              começar a acompanhar sua rotina.
-            </Text>
-          </View>
+          hasAnyHabits ? (
+            <EmptyState
+              icon="calendar-outline"
+              title="Nenhum hábito para hoje"
+              description="Seus outros hábitos estão programados para dias específicos. Confira a aba Programados."
+            />
+          ) : (
+            <EmptyState
+              icon="leaf-outline"
+              title="Nenhum hábito para hoje"
+              description="Crie seu primeiro hábito e comece a acompanhar sua rotina dia após dia."
+              actionLabel="Criar hábito"
+              onAction={() => navigation.navigate('NewHabit')}
+            />
+          )
         }
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={[
           styles.listContent,
           !hasHabits && styles.listContentEmpty,
         ]}
-        ListFooterComponent={<View style={{ height: spacing.xxl }} />}
+        ListFooterComponent={<View style={{ height: spacing.xxxl }} />}
         showsVerticalScrollIndicator={false}
       />
     </SafeAreaView>
@@ -84,23 +139,57 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.sm,
   },
   listContentEmpty: {
     flexGrow: 1,
     justifyContent: 'center',
   },
-  summary: {
-    marginBottom: spacing.lg,
-    gap: spacing.sm,
+  cardWrapper: {
+    marginBottom: spacing.md,
   },
-  summaryText: {
+  summaryCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: spacing.xl,
+    marginBottom: spacing.xl,
+  },
+  dateLabel: {
+    fontSize: fontSize.caption,
+    fontWeight: fontWeight.semibold,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: spacing.md,
+  },
+  summaryValues: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  summaryCompleted: {
+    fontSize: fontSize.hero,
+    fontWeight: fontWeight.bold,
+    color: colors.textPrimary,
+    letterSpacing: -1,
+    lineHeight: fontSize.hero + 4,
+  },
+  summaryTotal: {
+    fontSize: fontSize.heading,
+    fontWeight: fontWeight.semibold,
+    color: colors.textMuted,
+    marginBottom: spacing.xs,
+    letterSpacing: -0.5,
+  },
+  summaryCaption: {
     fontSize: fontSize.body,
-    fontWeight: fontWeight.medium,
     color: colors.textSecondary,
+    marginTop: spacing.xs,
+    marginBottom: spacing.lg,
   },
   progressTrack: {
-    height: 4,
+    height: 6,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
     overflow: 'hidden',
@@ -110,33 +199,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },
-  separator: {
-    height: spacing.md,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.xxl,
-  },
-  emptyIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  emptyTitle: {
-    fontSize: fontSize.title,
-    fontWeight: fontWeight.semibold,
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
-  emptyText: {
-    fontSize: fontSize.body,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 21,
+  summaryHint: {
+    fontSize: fontSize.caption,
+    fontWeight: fontWeight.medium,
+    color: colors.textMuted,
+    marginTop: spacing.sm,
   },
 });
